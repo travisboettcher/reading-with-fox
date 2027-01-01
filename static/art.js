@@ -56,6 +56,8 @@ const ICONS = {
   mic: `<rect x="11" y="3" width="10" height="16" rx="5"/><path d="M6 15c0 13 20 13 20 0M16 25v5"/>`,
   sound: `<path d="M4 12v8h5l8 7V5l-8 7zM21 11q4 5 0 10M25 7q7 9 0 18"/>`,
   again: `<path d="M26 16a10 10 0 1 1-3-7M24 3v7h-7"/>`,
+  find: `<circle cx="14" cy="14" r="9"/><path d="M21 21l8 8"/>`,
+  no: `<path d="M7 7l18 18M25 7L7 25"/>`,
   next: `<path d="M5 16h21M18 7l9 9-9 9"/>`,
   back: `<path d="M27 16H6M14 7l-9 9 9 9"/>`,
   yes: `<path d="M5 17l8 8L27 8"/>`,

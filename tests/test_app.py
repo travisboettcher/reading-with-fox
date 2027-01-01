@@ -56,11 +56,17 @@ class FakeMethod:
 
 
 class FakeFinder:
-    text = "The dog jumped over the fence."
+    text, cut = "The dog jumped over the fence.", None
 
     def read(self, jpeg):
         # Each word in a box of its own, side by side.
         return pictures.Found((400, 300), [(w, [i * 10, 0, i * 10 + 9, 0, i * 10 + 9, 9, i * 10, 9]) for i, w in enumerate(self.text.split())])
+
+    def read_page(self, jpeg):
+        return self.read(jpeg), self.cut
+
+    def glance(self, jpeg):
+        return [[0, 0, 9, 0, 9, 9, 0, 9]] if self.text else []
 
 
 def jane(text):
@@ -108,6 +114,7 @@ class App:
         book = None
         for self.finder.text in texts:
             book = self.ok("POST", "/api/scan" + (f"?book={book}" if book else ""), content=photo())["book"]
+        self.ok("POST", f"/api/drafts/{book}/finish", json={})
         return book
 
     def read(self, book, result="alone"):
@@ -152,7 +159,7 @@ def test_something_that_isnt_a_photo_is_refused(app):
 
 def test_a_photo_without_words_is_only_kept_for_a_grownup_to_type(app):
     app.finder.text = ""
-    assert app.ok("POST", "/api/scan", content=photo()) == {"book": None, "page": None, "text": ""}
+    assert app.ok("POST", "/api/scan", content=photo()) == {"book": None, "page": None, "text": "", "same": False}
     book = app.ok("POST", "/api/grownups/books", json={"title": "Big Dog"}, headers=ME)["book"]
     page = app.ok("POST", f"/api/grownups/scan?book={book}", content=photo(), headers=ME)["page"]
     assert app.ok("GET", "/api/state")["books"] == []

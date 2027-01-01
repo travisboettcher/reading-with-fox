@@ -70,7 +70,7 @@ function pageRow(p, n, story) {
   const save = h("button.primary", { disabled: true, onclick: change(() => put(`pages/${p.id}`, { text: text.value })) }, "Save");
   text.oninput = () => { save.disabled = text.value === p.text; };
   return h("div.page", {},
-    h("div.thumb", {}, p.drawing ? art.scene(p.drawing, data.settings, p.label || "") : p.picture ? h("img", { src: `api/pages/${p.id}/picture`, alt: `Page ${n + 1}`, loading: "lazy" }) : null),
+    h("div.thumb", {}, p.drawing ? art.scene(p.drawing, data.settings, p.label || "") : p.picture ? h("img", { src: `api/pages/${p.id}/picture?v=${p.picture}`, alt: `Page ${n + 1}`, loading: "lazy" }) : null),
     h("div.edit", {}, p.to_fix ? h("div.warn", {}, "This page needs its words typed in") : null, text,
       h("div.line", {}, save,
         p.picture && h("button", { onclick: guard(async (e) => {
@@ -78,6 +78,13 @@ function pageRow(p, n, story) {
           b.disabled = true;
           try { text.value = (await post(`pages/${p.id}/look`)).text; text.oninput(); } finally { b.disabled = false; }
         }) }, "Read the photo again"),
+        p.picture && h("button", { onclick: guard(async (e) => {
+          const b = e.target;
+          b.disabled = true;
+          if (p.trimmed) await post(`pages/${p.id}/whole`);
+          else if (!(await post(`pages/${p.id}/trim`)).trimmed) return void (b.textContent = "Nothing to trim");
+          await load();
+        }) }, p.trimmed ? "Use the whole photo" : "Trim to the page"),
         p.voice && h("button", { onclick: guard(() => play(`api/pages/${p.id}/voice`)) }, "Hear her tell it"),
         deleteButton("Delete page", "Press again to delete it", change(() => remove(`pages/${p.id}`))))));
 }
@@ -87,9 +94,19 @@ function bookRow(b) {
   const title = h("input", { value: b.title, maxlength: 80, "aria-label": "Title" });
   const more = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => scan([...e.target.files], b.id) });
   const d = h("details", { open: open.has(b.id) || fix > 0 },
-    h("summary", {}, `${b.title} (${plural(b.pages.length, "page")})`, fix ? h("span.warn", {}, " needs your help") : null),
+    h("summary", {}, `${b.title} (${plural(b.pages.length, "page")})`, fix ? h("span.warn", {}, " needs your help") : null, b.ready ? null : h("span.warn", {}, " isn’t finished yet")),
     h("div.line", {}, h("div.grow", { style: { flex: "1 1 200px" } }, title), h("button", { onclick: change(() => put(`books/${b.id}`, { title: title.value })) }, "Rename"),
       !story && h("label.button", {}, "Add pages", more),
+      !b.ready && h("button.primary", { onclick: change(() => post(`books/${b.id}/finish`)) }, "Put it on her shelf"),
+      !story && b.pages.some((p) => p.picture && !p.trimmed) && h("button", { onclick: guard(async (e) => {
+        const button = e.target, pages = b.pages.filter((p) => p.picture && !p.trimmed);
+        button.disabled = true;
+        for (const [i, p] of pages.entries()) {
+          button.textContent = `Trimming ${i + 1} of ${pages.length}…`;
+          await post(`pages/${p.id}/trim`);
+        }
+        await load();
+      }) }, "Trim the photos"),
       deleteButton(story ? "Delete story" : "Delete book", story ? "Press again: her recording goes too" : "Press again to delete it", change(() => remove(`books/${b.id}`)))),
     b.pages.map((p, n) => pageRow(p, n, story)));
   d.addEventListener("toggle", () => (d.open ? open.add(b.id) : open.delete(b.id)));

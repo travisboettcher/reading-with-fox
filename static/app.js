@@ -1,6 +1,7 @@
 // Her side of the app. One screen at a time; each is a function that draws itself and runs its own conversation.
 
 import * as art from "./art.js";
+import { openCamera } from "./camera.js";
 import { api, closeMic, follow, h, hush, NoMic, openMic, play, prepare, record, speak } from "./core.js";
 
 const app = document.getElementById("app");
@@ -61,6 +62,8 @@ const buddy = () => h("div.buddy", {}, art.fox(state.look));
 const dots = (n, on) => h("div.dots", { "aria-hidden": "true" }, Array.from({ length: n }, (_, i) => h(i < on ? "i.on" : "i")));
 const button = (cls, name, text, onclick) => h(`button.btn${cls}`, { onclick, "aria-label": text ? null : name }, name && icon(name), text);
 const homeButton = () => h("button.btn.round", { onclick: goHome, "aria-label": "Home" }, icon("home"));
+/** A page's photo. The number changes when the photo does. */
+const pictureOf = (p) => `api/pages/${p.id}/picture?v=${p.picture}`;
 const paint = () => h("div.pill", { "aria-label": `${state.drops} drops of paint` }, art.drop(), String(state.drops));
 
 // ---- Home ----
@@ -85,7 +88,8 @@ const goHome = run(async () => {
         h("div.doors", {},
           door("Letters", art.plant(next ? Math.max(next.stage, 1) : 3), () => garden(), state.due.length > 0),
           door("Make a story", art.friend("cat"), () => studio()),
-          door("New book", icon("camera"), camera)),
+          door("New book", icon("camera"), camera),
+          state.books.some((b) => b.kind === "book") && door("Show me a page", icon("find"), finder)),
         h("div.shelf", {}, state.books.length ? state.books.map(bookOnShelf)
           : h("p.empty", {}, "Books you read go here.")),
       )),
@@ -95,17 +99,19 @@ const goHome = run(async () => {
 
 function bookOnShelf(b) {
   const cover = b.cover?.drawing ? art.scene(b.cover.drawing, state.look)
-    : b.cover ? h("img", { src: `api/pages/${b.cover.page}/picture`, alt: "", loading: "lazy" }) : icon("star");
+    : b.cover ? h("img", { src: pictureOf({ id: b.cover.page, picture: b.cover.picture }), alt: "", loading: "lazy" }) : icon("star");
   return h(`button.book${b.kind === "story" ? ".story" : ""}`, { onclick: () => read(b.id), "aria-label": `Read ${b.title}` },
     h("div.cover", {}, cover), h("span", {}, b.title));
 }
 
 // ---- Reading a book ----
 
-const read = run(async (book) => {
+/** `at`: the page the camera found, if that's how she got here. */
+const read = run(async (book, at) => {
   const on = screen(h("div.top", {}, homeButton()));
   let mic = state.checks_words;
-  const opened = await on(api(`api/books/${book}/open`, { method: "POST" }));
+  const opened = await on(api(`api/books/${book}/open${at ? `?page=${at}` : ""}`, { method: "POST" }));
+  opened.shown = !!at;
   opened.id = book;
   if (mic) {
     try { await on(openMic()); } catch (e) { if (!(e instanceof NoMic)) throw e; mic = false; }
@@ -139,7 +145,7 @@ const page = run(async (o, n, mic) => {
   const p = o.pages[n], last = n === o.pages.length - 1;
   // Words light up on the photo itself. Any that aren't on it, such as one a grown-up added, are written underneath.
   const placed = p.picture && p.photo?.places.filter(Boolean).length > p.words.length / 2;
-  const photo = placed ? art.photo(`api/pages/${p.id}/picture`, p.photo) : null;
+  const photo = placed ? art.photo(pictureOf(p), p.photo) : null;
   const spans = p.words.map((w, i) => photo?.words[i] || h("span", {}, w));
   const written = photo ? spans.filter((s, i) => !photo.words[i]) : spans;
   const said = h("div.bubble", { "aria-live": "polite" }), act = h("div.do.row");
@@ -148,7 +154,7 @@ const page = run(async (o, n, mic) => {
     h("div.top", {}, homeButton(), h("div.space"), dots(o.pages.length, n + 1), h("div.space"), paint()),
     h(written.length && !photo ? "div.page.wide" : "div.page", {},
       h("div.art", {}, photo ? photo.svg : p.drawing ? art.scene(p.drawing, state.look, p.label || "", labelWord(p))
-        : p.picture ? h("img", { src: `api/pages/${p.id}/picture`, alt: "The page of the book" }) : null),
+        : p.picture ? h("img", { src: pictureOf(p), alt: "The page of the book" }) : null),
       written.length ? h(`div.words${size}`, {}, written.flatMap((s) => [s, " "])) : null),
     h("div.talk", {}, buddy(), said, act),
   );
@@ -195,7 +201,8 @@ const page = run(async (o, n, mic) => {
     party(end, o.kind === "story" && state.books.find((b) => b.id === o.id && b.pages < state.story_pages));
   });
   const again = run(async () => { if (mine) await herself(); else await speakWords(0, p.words.length); });
-  show(p.ask.length ? "Good reading!" : "", button("", "again", "Again", again), button(".go", last ? "star" : "next", last ? "The end!" : "Next page", forward));
+  show(p.ask.length ? "Good reading!" : "", button("", "again", "Again", again),
+    o.shown && !last && button(".go", "camera", "Show me a page", finder), button(o.shown && !last ? "" : ".go", last ? "star" : "next", last ? "The end!" : "Next page", forward));
 });
 
 const labelWord = (p) => p.words.map((w) => w.toLowerCase().replace(/[^a-z]/g, "")).find((w) => p.drawing.friends.some((f) => f.kind === w)) || "";
@@ -366,57 +373,177 @@ async function checkOne(card, n, all) {
   return drops;
 }
 
-// ---- A new book from the camera ----
+// ---- The camera ----
 
-const camera = run(async () => {
-  let book = null, stream = null;
-  const view = h("div.camera"), bar = h("div.bar"), said = h("div.bubble", { "aria-live": "polite" }, "Show me the page!");
-  const on = screen(h("div.top", {}, homeButton(), said), view, bar);
-  const close = () => stream?.getTracks().forEach((t) => t.stop());
-  const say = (text) => { said.textContent = text; return on(speak(text)); };
-
-  const live = async () => {
-    try {
-      if (!navigator.mediaDevices) throw new Error();
-      const got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } });
-      try { await on(null); } catch (e) { got.getTracks().forEach((t) => t.stop()); throw e; }
-      stream = got;
-    } catch (e) {
-      if (e instanceof Gone) throw e;
-      view.replaceChildren(h("p", {}, "The camera didn’t start. A grown-up can allow it in the browser’s settings, or add the book from their phone."));
-      return bar.replaceChildren(h("a.btn.grown", { href: "grownups#books", style: { textDecoration: "none", display: "inline-flex" } }, "Grown-ups page"));
-    }
-    const video = h("video", { autoplay: true, playsinline: true, muted: true });
-    video.muted = true;
-    video.srcObject = stream;
-    view.replaceChildren(video);
-    bar.replaceChildren(button(".tell", "camera", "Take a picture", once(() => snap(video))));
-  };
-
-  const snap = async (video) => {
-    if (!video.videoWidth) return;
-    const c = h("canvas", { width: video.videoWidth, height: video.videoHeight });
-    c.getContext("2d").drawImage(video, 0, 0);
-    const photo = await on(new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92)));
-    close();
-    const url = URL.createObjectURL(photo);
-    view.replaceChildren(h("img", { src: url, alt: "The picture you took", onload: () => URL.revokeObjectURL(url) }));
-    bar.replaceChildren(h("div.ear.busy", {}, icon("star")));
-    said.textContent = "Looking for words…";
-    const got = await on(api(`api/scan${book ? `?book=${book}` : ""}`, { method: "POST", body: photo }));
-    book = got.book || book;
-    const more = button("", "camera", got.text ? "Another page" : "Try again", run(async () => { said.textContent = "Show me the page!"; await live(); }));
-    bar.replaceChildren(h("div.row", {}, more, book && button(".go", "next", "Read it", () => read(book))));
-    if (!got.text) return say("I couldn’t find any words. Let’s try again!");
-    bar.prepend(h("div.said", {}, got.text));
-    await say("I found the words!");
-  };
-
-  // Leaving the screen turns the camera off.
-  const watch = new MutationObserver(() => { if (!view.isConnected) { close(); watch.disconnect(); } });
+/** Put the camera in `holder`. Leaving the screen turns it off. Resolves to null, and says why, if it won't start. */
+async function cameraIn(holder, on, options) {
+  let eye;
+  try {
+    eye = await openCamera(options);
+    try { await on(null); } catch (e) { eye.close(); throw e; }
+  } catch (e) {
+    if (e instanceof Gone) throw e;
+    holder.replaceChildren(h("div.sorry", {},
+      h("p", {}, "The camera didn’t start. A grown-up can allow it in the browser’s settings, or add books from their phone."),
+      h("a.btn.grown", { href: "grownups#books" }, "Grown-ups page")));
+    return null;
+  }
+  const watch = new MutationObserver(() => { if (!holder.isConnected) { eye.close(); watch.disconnect(); } });
   watch.observe(app, { childList: true });
-  await live();
-  await say("Show me the page!");
+  holder.replaceChildren(eye.view);
+  return eye;
+}
+
+const BOOK = "book-draft"; // the book being photographed on this device
+const remember = (key, value) => { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { /* then it waits on the grown-ups page */ } };
+const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+
+/** A new book: the camera takes each page by itself. Any page can be heard, taken again or left out until the book is done. */
+const camera = run(async () => {
+  let book = recall(BOOK), pages = [], open = null, retake = null, waiting = 0, queue = Promise.resolve(), eye = null;
+  const view = h("div.camera"), stage = h("div.stage"), bar = h("div.bar"), said = h("div.bubble", { "aria-live": "polite" });
+  const done = button(".go", "yes", "Done", () => wrapUp());
+  const on = screen(h("div.top", {}, homeButton(), said, h("div.space"), done), stage, bar);
+  const say = (text) => { said.textContent = text; return speak(text); };
+  const ready = () => (retake ? "Show me that page again!" : pages.length ? "Turn the page!" : "Show me the page!");
+
+  if (book) {
+    try { pages = await on(api(`api/drafts/${book}`)); } catch (e) {
+      if (e.status !== 404) throw e;
+      remember(BOOK, (book = null));
+    }
+  }
+
+  /** Photos are read one after another, so the pages stay in order while she turns to the next. */
+  const add = (photo, itself) => {
+    const instead = retake;
+    retake = null;
+    waiting++;
+    draw();
+    say(instead ? "Got it!" : "Got it! Turn the page.").catch(() => {});
+    queue = queue.then(async () => {
+      try {
+        const query = new URLSearchParams({ ...(book && { book }), ...(instead && { instead }), by_itself: !!itself });
+        const got = await api(`api/scan?${query}`, { method: "POST", body: photo });
+        if (got.book && got.book !== book) remember(BOOK, (book = got.book));
+        if (instead && got.scanned) pages = pages.map((p) => (p.id === instead ? got.scanned : p));
+        else if (got.scanned) pages.push(got.scanned);
+        await on(null);
+        if (got.same) say("I have that page. Turn to the next one!").catch(() => {});
+        else if (!got.text) say("I couldn’t find any words there. Let’s try again!").catch(() => {});
+      } catch (e) {
+        if (!(e instanceof Gone)) { console.error(e); problem(e.message); }
+      } finally {
+        waiting--;
+      }
+      await on(null);
+      draw();
+    }).catch(() => {}); // she has gone to another screen; the page is kept
+  };
+
+  /** The camera again, after looking at a page. */
+  const live = () => {
+    hush();
+    open = null;
+    stage.replaceChildren(view);
+    eye?.resume(!!retake);
+    say(ready()).catch(() => {});
+    draw();
+  };
+
+  const draw = () => {
+    done.hidden = !pages.length || !!open;
+    done.disabled = waiting > 0;
+    if (open) return;
+    const last = pages.at(-1);
+    const strip = h("div.strip", {}, pages.map((p, i) =>
+      h("button.small", { onclick: () => look(p), "aria-label": `Page ${i + 1}` }, h("img", { src: pictureOf(p), alt: "" }))),
+      waiting ? h("div.small.wait", { "aria-label": "Reading the page" }, icon("star")) : null);
+    bar.replaceChildren(strip, h("div.row", {},
+      last && button("", "sound", "Listen", () => look(last, true)),
+      eye && button(".tell", "camera", "Take it now", once(async () => { const photo = await eye.take(); if (photo) add(photo); }))));
+    strip.scrollLeft = strip.scrollWidth;
+  };
+
+  /** One page, to check and to hear. The camera waits meanwhile. */
+  const look = run(async (p, aloud) => {
+    eye?.pause();
+    open = p;
+    said.textContent = `Page ${pages.indexOf(p) + 1}`;
+    const photo = art.photo(pictureOf(p), p.photo), spans = p.words.map((w, i) => h("span", {}, w));
+    const light = (i) => [spans, photo.words].forEach((words) => words.forEach((w, k) => w?.classList.toggle("lit", k === i)));
+    const listen = run(async () => { await on(speak(p.words.join(" "), light)); light(-1); });
+    stage.replaceChildren(h("div.camera.paper", {}, photo.svg));
+    bar.replaceChildren(h("div.said", {}, spans.flatMap((s) => [s, " "])), h("div.row", {},
+      button("", "sound", "Listen", listen),
+      button("", "again", "Take it again", () => { retake = p.id; live(); }),
+      button("", "no", "Leave it out", once(async () => {
+        await on(api(`api/drafts/${book}/pages/${p.id}`, { method: "DELETE" }));
+        pages = pages.filter((x) => x !== p);
+        if (!pages.length) remember(BOOK, (book = null));
+        live();
+      })),
+      button(".go", "camera", "More pages", live)));
+    draw();
+    if (aloud) await listen();
+  });
+
+  const wrapUp = run(async () => {
+    eye?.close();
+    const title = h("input", { maxlength: 80, placeholder: "What’s the book called?", "aria-label": "What’s the book called?" });
+    const save = once(async () => {
+      await here(api(`api/drafts/${book}/finish`, { method: "POST", json: { title: title.value } }));
+      remember(BOOK, null);
+      const id = book;
+      await here(refresh());
+      const there = screen(h("div.top", {}, homeButton()), h("div.party", {}, buddy(), h("div.news", {},
+        h("h1", {}, "It’s on your shelf!"),
+        h("div.row", {}, button("", "home", "Home", goHome), button(".go", "next", "Read it", () => read(id))))));
+      await there(speak("It’s on your shelf!"));
+    });
+    const here = screen(h("div.top", {}, homeButton()),
+      h("form.finish", { onsubmit: (e) => { e.preventDefault(); save(); } },
+        h("h1", {}, `${pages.length} ${pages.length === 1 ? "page" : "pages"}. All done?`),
+        h("div.strip", {}, pages.map((p) => h("div.small", {}, h("img", { src: pictureOf(p), alt: "" })))),
+        title,
+        h("div.row", {}, h("button.btn", { type: "button", onclick: camera }, icon("camera"), "More pages"), h("button.btn.go", { type: "submit" }, icon("yes"), "Save the book"))));
+    await here(speak("All done?"));
+  });
+
+  stage.replaceChildren(view);
+  eye = await cameraIn(view, on, {
+    onPage: (photo) => add(photo, true),
+    onSight: (words) => { if (!open) said.textContent = words ? "I see words! Hold still…" : ready(); },
+  });
+  draw();
+  if (eye) await on(say(pages.length ? "Let’s add more pages!" : "Show me the page!"));
+});
+
+/** She shows the camera a page of a book that's on her shelf, and it opens there. */
+const finder = run(async () => {
+  const view = h("div.camera"), bar = h("div.bar.low"), said = h("div.bubble", { "aria-live": "polite" }, "Show me a page!");
+  const on = screen(h("div.top", {}, homeButton(), said), view, bar);
+  const say = (text) => { said.textContent = text; return on(speak(text)); };
+  let busy = false;
+  const find = async (photo) => {
+    if (busy || !photo) return;
+    busy = true;
+    said.textContent = "Hmm, which page is that?";
+    try {
+      const { book, page } = await on(api("api/find", { method: "POST", body: photo }));
+      if (!book) return void say("I don’t know that page yet. Show me another one!").catch(() => {});
+      await on(speak("I know that one!"));
+      await read(book, page);
+    } finally {
+      busy = false;
+    }
+  };
+  const eye = await cameraIn(view, on, {
+    onPage: run(find), onSight: (words) => { if (!busy) said.textContent = words ? "I see words! Hold still…" : "Show me a page!"; },
+  });
+  if (!eye) return;
+  bar.replaceChildren(button(".tell", "camera", "Look now", run(async () => find(await eye.take()))));
+  await say("Show me a page!");
 });
 
 // ---- Making a story ----

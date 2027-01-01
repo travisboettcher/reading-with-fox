@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 
 from . import curves
 from .layout import Piece, reading_order
+from .trim import trim
 
 MAX_SIDE = 1800
 HAS_LETTERS = re.compile("[A-Za-z0-9]")
@@ -65,6 +66,13 @@ def split(text: str, letters: list[float]) -> list[tuple[str, float, float]]:
     return out
 
 
+def _opened(jpeg: bytes) -> np.ndarray:
+    photo = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    if photo is None:
+        raise NotAPicture
+    return photo
+
+
 class WordFinder:
     """RapidOCR, whose models come inside its package, so nothing is downloaded."""
 
@@ -73,22 +81,46 @@ class WordFinder:
         self._lock = threading.Lock()
 
     def read(self, jpeg: bytes) -> Found:
+        photo = _opened(jpeg)
+        size = (photo.shape[1], photo.shape[0])
+        return Found(size, reading_order(self._pieces(photo), size))
+
+    def read_page(self, jpeg: bytes) -> tuple[Found, bytes | None]:
+        """The words, and the photo cut down to the page if there was anything around it. The words' places are on that one."""
+        photo = _opened(jpeg)
+        pieces = self._pieces(photo)
+        page = trim(photo, [shape for p in pieces for _, shape in p.words])
+        if page:
+            photo, x, y = page
+            pieces = [p.moved(-x, -y) for p in pieces]
+        size = (photo.shape[1], photo.shape[0])
+        cut = cv2.imencode(".jpg", photo, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes() if page else None
+        return Found(size, reading_order(pieces, size)), cut
+
+    def glance(self, jpeg: bytes) -> list[list[int]]:
+        """Where there seem to be words, without reading them. Quick enough to ask while the camera is running."""
         with self._lock:
-            if self._engine is None:
-                import onnxruntime
-                from rapidocr import RapidOCR
+            result = self._start()(_opened(jpeg), use_det=True, use_cls=False, use_rec=False)
+        return [] if result.boxes is None else np.round(result.boxes).astype(int).reshape(-1, 8).tolist()
 
-                onnxruntime.disable_telemetry_events()
+    def _start(self):
+        if self._engine is None:
+            import onnxruntime
+            from rapidocr import RapidOCR
 
-                self._engine = RapidOCR(params={"Global.log_level": "error"})
-            photo = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
-            size = (photo.shape[1], photo.shape[0])
+            onnxruntime.disable_telemetry_events()
+            self._engine = RapidOCR(params={"Global.log_level": "error"})
+        return self._engine
+
+    def _pieces(self, photo) -> list[Piece]:
+        with self._lock:
+            self._start()
             pieces = self._straight(photo)
             for arc in curves.straighten(photo, self._likely(photo)):
                 if words := self._along(arc):
                     pieces = [p for p in pieces if not arc.covers(p.x, p.y)]
                     pieces.append(Piece(words, arc.corners, curved=True, size=arc.size))
-        return Found(size, reading_order(pieces, size))
+        return pieces
 
     def _straight(self, photo) -> list[Piece]:
         # The engine remembers these switches from one call to the next, so say them every time.

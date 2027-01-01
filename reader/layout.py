@@ -27,6 +27,10 @@ class Piece:
         self.tilt = degrees(atan2(b[1] - a[1], b[0] - a[0]))
         self.letters = sum(len(w) for w, _ in self.words)
 
+    def moved(self, x: int, y: int) -> "Piece":
+        words = [(w, [n + (y if i % 2 else x) for i, n in enumerate(shape)]) for w, shape in self.words]
+        return Piece(words, [[a + x, b + y] for a, b in self.corners], self.curved, self.size)
+
 
 Line = list[Piece]
 

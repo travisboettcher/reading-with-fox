@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from reader import ears as ears_module
-from reader import phonics, pictures, stories
+from reader import phonics, pictures, recognize, stories
 from reader.ears import Ears
 from reader.places import place
 from reader.speech import NoVoice, Voice, her_times, plain
@@ -92,6 +92,10 @@ class Fix(BaseModel):
 
 class Title(BaseModel):
     title: Short
+
+
+class Finished(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
 
 
 class Known(BaseModel):
@@ -236,7 +240,7 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
         cover = next((p for p in b["pages"] if p["picture"] or p["drawing"]), None)
         return {
             "id": b["id"], "kind": b["kind"], "title": b["title"], "pages": len(b["pages"]),
-            "cover": cover and {"page": cover["id"], "drawing": cover["drawing"]},
+            "cover": cover and {"page": cover["id"], "drawing": cover["drawing"], "picture": store.picture_version(cover)},
         }  # fmt: skip
 
     @app.get("/api/state")
@@ -246,7 +250,7 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
         return {
             "level": store.level(), "drops": store.drops(), "owned": store.owned(), "friends": store.friends(), "shop": SHOP,
             "look": {k: settings[k] for k in ("coat", "hat", "extra")},
-            "books": [book_card(b) for b in store.books() if any(p["text"] or p["voice"] for p in b["pages"])],
+            "books": [book_card(b) for b in store.books() if b["ready"] and any(p["text"] or p["voice"] for p in b["pages"])],
             "garden": [{"id": s["id"], "stage": s["stage"], "like": phonics.LIKE[s["id"]], "recorded": recorded.get(s["id"])} for s in store.garden()],
             "due": store.due_sounds(), "checks_words": ears.checks_words, "writes_stories": ears.writes_stories,
             "her_voice": settings["her_voice"], "story_pages": MAX_STORY_PAGES,
@@ -287,24 +291,95 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
             raise Missing
         return {"drops": store.check_sound(it.sound, it.right)}
 
-    def scan(photo: bytes, book: str | None, keep_blank: bool) -> dict:
-        jpeg = pictures.tidy(photo)
-        found = finder.read(jpeg)
-        text = found.text
-        if not text and not keep_blank:
-            return {"book": book, "page": None, "text": ""}
-        if book:
-            if store.book(book)["kind"] != "book":
-                raise Missing
-        else:
-            book = store.add_book("book")
-        return {"book": book, "page": store.add_page(book, text, picture=jpeg, found=asdict(found)), "text": text}
+    def on_photo(page: dict) -> dict | None:
+        """Where each of the page's words is on its photo."""
+        found = page["found"]
+        return found and {"size": found["size"], "places": place(page["text"].split(), found["words"])}
+
+    def scanned_page(p: dict) -> dict:
+        return {"id": p["id"], "words": p["text"].split(), "photo": on_photo(p), "picture": store.picture_version(p)}
+
+    def add_scan(book: str, photo: bytes, found: pictures.Found, cut: bytes | None) -> str:
+        page = store.add_page(book, found.text, picture=cut or photo, found=asdict(found))
+        if cut:
+            store.whole(page).write_bytes(photo)
+        return page
+
+    def same_as_last(book: str, photo: bytes, text: str) -> bool:
+        """Is this the page that was photographed just before?"""
+        pages = [p for p in store.pages(book) if p["picture"]]
+        if not pages or not recognize.same_words(text, pages[-1]["text"]):
+            return False
+        return recognize.same_picture(recognize.details(photo), recognize.details_of(store.picture(pages[-1]["picture"]))) >= recognize.ALIKE
+
+    @app.post("/api/glance")
+    def glance(photo: Photo):
+        """Are there words in front of the camera, and where? Nothing is kept."""
+        return {"words": finder.glance(pictures.tidy(photo))}
 
     @app.post("/api/scan")
-    def scan_page(photo: Photo, later: BackgroundTasks, book: str | None = None):
-        scanned = scan(photo, book, keep_blank=False)
-        later.add_task(voice.get_ready, [scanned["text"]])
-        return scanned
+    def scan_page(photo: Photo, later: BackgroundTasks, book: str | None = None, instead: str | None = None, by_itself: bool = False):
+        """A page for a book that's being made. `instead`: the page this photo replaces. `by_itself`: the camera took it without a tap,
+        so it may be the same page again."""
+        if book and (store.book(book)["kind"] != "book" or store.book(book)["ready"]):
+            raise NotAllowed("That book is finished. A grown-up can add pages on the grown-ups page.")
+        if instead and store.draft_page(instead)["book"] != book:
+            raise Missing
+        jpeg = pictures.tidy(photo)
+        found, cut = finder.read_page(jpeg)
+        text, page = found.text, instead
+        if not text:
+            return {"book": book, "page": None, "text": "", "same": False}
+        if instead:
+            store.retake_page(instead, text, cut or jpeg, asdict(found))
+            if cut:
+                store.whole(instead).write_bytes(jpeg)
+        else:
+            if by_itself and book and same_as_last(book, cut or jpeg, text):
+                return {"book": book, "page": None, "text": text, "same": True}
+            book = book or store.add_book("book", ready=False)
+            page = add_scan(book, jpeg, found, cut)
+        later.add_task(voice.get_ready, [text])
+        return {"book": book, "page": page, "text": text, "same": False, "scanned": scanned_page(store.page(page))}
+
+    @app.get("/api/drafts/{book}")
+    def draft(book: str):
+        """The pages so far of a book that isn't finished."""
+        if store.book(book)["ready"]:
+            raise Missing
+        return [scanned_page(p) for p in store.pages(book)]
+
+    @app.delete("/api/drafts/{book}/pages/{page}")
+    def drop_page(book: str, page: str):
+        if store.draft_page(page)["book"] != book:
+            raise Missing
+        store.delete_page(page)
+        if not store.pages(book):
+            store.delete_book(book)
+        return {"ok": True}
+
+    @app.post("/api/drafts/{book}/finish")
+    def finish_draft(book: str, it: Finished):
+        if store.book(book)["ready"]:
+            raise Missing
+        store.finish_book(book, it.title)
+        return {"ok": True}
+
+    @app.post("/api/find")
+    def find_page(photo: Photo):
+        """Which page of her books is in front of the camera? Nothing is kept."""
+        jpeg = pictures.tidy(photo)
+        seen = finder.read(jpeg).text
+        pages = [p for b in store.books() if b["ready"] and b["kind"] == "book" for p in b["pages"] if p["picture"] and p["text"].strip()]
+        page, maybe = recognize.best_page(seen, pages)
+        if page is None:
+            # Too few words, or words that are on several pages: compare the pictures, the likeliest pages first.
+            looks = recognize.details(jpeg)
+            alike = [(recognize.same_picture(looks, recognize.details_of(store.picture(p["picture"]))), p) for p in (maybe or pages)[:300]]
+            most, page = max(alike, key=lambda a: a[0], default=(0, None))
+            if most < recognize.ALIKE:
+                page = None
+        return {"book": page and page["book"], "page": page and page["id"]}
 
     @app.get("/api/pages/{page}/picture")
     def picture(page: str):
@@ -328,19 +403,18 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
         return [p["drawing"] for p in store.pages(book)]
 
     @app.post("/api/books/{book}/open")
-    def open_book(book: str):
-        opened = store.open_book(book, rng)
+    def open_book(book: str, page: str | None = None):
+        opened = store.open_book(book, rng, page)
         for p in opened["pages"]:
             p["ask"] = [
                 {"at": at, "word": (w := phonics.plain(p["words"][at])),
                  "parts": None if w in phonics.BY_HEART or phonics.parse(w).stage == 3 else phonics.parse(w).parts}
                 for at in p["ask"]
             ]  # fmt: skip
-            found = p["found"]
-            p["photo"] = found and {"size": found["size"], "places": place(p["words"], found["words"])}
+            p["photo"] = on_photo(p)
             p["times"] = her_times(p["words"], p["heard"]) if p["voice"] and p["heard"] else None
         keep = ("id", "words", "ask", "drawing", "label", "photo", "times")
-        opened["pages"] = [{k: p[k] for k in keep} | {"picture": bool(p["picture"]), "voice": bool(p["voice"])} for p in opened["pages"]]
+        opened["pages"] = [{k: p[k] for k in keep} | {"picture": store.picture_version(p), "voice": bool(p["voice"])} for p in opened["pages"]]
         return opened | {"kind": store.book(book)["kind"], "title": store.book(book)["title"]}
 
     @app.post("/api/reads/{read}/turn")
@@ -440,8 +514,8 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
             "clips": store.unsure_clips(), "words": list(store.her_words().values()), "today": store.today().isoformat(),
             "sounds": [{**s, "like": phonics.LIKE[s["id"]], "at_end": s["id"] in phonics.AT_END, "recorded": recorded.get(s["id"])} for s in store.garden()],
             "books": [
-                {k: b[k] for k in ("id", "kind", "title", "finished")}
-                | {"pages": [{k: p[k] for k in ("id", "text", "label", "to_fix", "drawing")} | {"picture": bool(p["picture"]), "voice": bool(p["voice"])} for p in b["pages"]]}
+                {k: b[k] for k in ("id", "kind", "title", "finished", "ready")}
+                | {"pages": [{k: p[k] for k in ("id", "text", "label", "to_fix", "drawing")} | {"picture": store.picture_version(p), "trimmed": store.whole(p["id"]).is_file(), "voice": bool(p["voice"])} for p in b["pages"]]}
                 for b in store.books()
             ],
             "said_like": [{"word": w, "like": like} for w, like in store.said_like().items()],
@@ -454,9 +528,13 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
 
     @grownups.post("/scan")
     def grownup_scan(photo: Photo, book: str, later: BackgroundTasks):
-        scanned = scan(photo, book, keep_blank=True)  # a grown-up can type what wasn't found
-        later.add_task(voice.get_ready, [scanned["text"]])
-        return scanned
+        if store.book(book)["kind"] != "book":
+            raise Missing
+        jpeg = pictures.tidy(photo)
+        found, cut = finder.read_page(jpeg)
+        page = add_scan(book, jpeg, found, cut)  # even without words: a grown-up can type what wasn't found
+        later.add_task(voice.get_ready, [found.text])
+        return {"book": book, "page": page, "text": found.text}
 
     @grownups.put("/books/{book}")
     def rename(book: str, it: Title):
@@ -478,6 +556,34 @@ def create_app(store: Store, voice: Voice, ears: Ears, finder: pictures.WordFind
     def look(page: str):
         """What the photo says, for the grown-up to check and save."""
         return {"text": look_again(page).text}
+
+    @grownups.post("/pages/{page}/trim")
+    def trim_page(page: str):
+        """Cut a photo down to the page. Its words stay as they are."""
+        if not store.page(page)["picture"]:
+            raise Missing
+        if store.whole(page).is_file():
+            return {"trimmed": True}
+        photo = store.picture(page).read_bytes()
+        found, cut = finder.read_page(photo)
+        if cut:
+            store.change_picture(page, cut, asdict(found), whole=photo)
+        return {"trimmed": bool(cut)}
+
+    @grownups.post("/pages/{page}/whole")
+    def untrim_page(page: str):
+        """Go back to the photo as it was taken."""
+        store.page(page)
+        if not store.whole(page).is_file():
+            raise Missing
+        photo = store.whole(page).read_bytes()
+        store.change_picture(page, photo, asdict(finder.read(photo)))
+        return {"ok": True}
+
+    @grownups.post("/books/{book}/finish")
+    def onto_the_shelf(book: str):
+        store.finish_book(book)
+        return {"ok": True}
 
     @grownups.delete("/pages/{page}")
     def delete_page(page: str):

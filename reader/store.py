@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS sounds (id TEXT PRIMARY KEY, stage INTEGER NOT NULL D
 CREATE TABLE IF NOT EXISTS words (
   word TEXT PRIMARY KEY, tried INTEGER NOT NULL, alone INTEGER NOT NULL, step INTEGER NOT NULL, due TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS books (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, created REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0);
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, created REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0,
+  ready INTEGER NOT NULL DEFAULT 1); -- 0 while its pages are still being photographed
 CREATE TABLE IF NOT EXISTS pages (
   id TEXT PRIMARY KEY, book TEXT NOT NULL REFERENCES books (id) ON DELETE CASCADE, created REAL NOT NULL, text TEXT NOT NULL,
   picture TEXT, drawing TEXT, voice TEXT, label TEXT, to_fix INTEGER NOT NULL DEFAULT 0,
@@ -85,6 +86,8 @@ class Store:
         have = {c["name"] for c in self._all("PRAGMA table_info(pages)")}
         for column in {"found", "heard"} - have:  # a library made before these were kept
             self._db.execute(f"ALTER TABLE pages ADD COLUMN {column} TEXT")
+        if "ready" not in {c["name"] for c in self._all("PRAGMA table_info(books)")}:
+            self._db.execute("ALTER TABLE books ADD COLUMN ready INTEGER NOT NULL DEFAULT 1")
         self._db.executemany("INSERT OR IGNORE INTO sounds (id) VALUES (?)", [(s,) for s in phonics.SOUNDS])
 
     @contextmanager
@@ -213,13 +216,13 @@ class Store:
 
     # ---- Books and pages ----
 
-    def add_book(self, kind: str, title: str = "") -> str:
+    def add_book(self, kind: str, title: str = "", ready: bool = True) -> str:
         with self._change():
             if not title:
                 n = self._one("SELECT COUNT(*) AS n FROM books WHERE kind = ?", kind)["n"] + 1
                 title = f"{'My story' if kind == 'story' else 'Book'} {n}"
             book = new_id()
-            self._run("INSERT INTO books (id, kind, title, created) VALUES (?, ?, ?, ?)", book, kind, title, time.time())
+            self._run("INSERT INTO books (id, kind, title, created, ready) VALUES (?, ?, ?, ?, ?)", book, kind, title, time.time(), ready)
             return book
 
     def book(self, book: str) -> dict:
@@ -245,6 +248,48 @@ class Store:
     def rename_book(self, book: str, title: str) -> None:
         if not self._run("UPDATE books SET title = ? WHERE id = ?", title, book):
             raise Missing
+
+    def finish_book(self, book: str, title: str = "") -> None:
+        """All its pages are in: put it on the shelf."""
+        with self._change():
+            if not any(p["text"].strip() for p in self.pages(book)):
+                raise NotAllowed("This book has no words yet")
+            self._run("UPDATE books SET ready = 1, title = CASE WHEN ? = '' THEN title ELSE ? END WHERE id = ?", title, title, book)
+
+    def draft_page(self, page: str) -> dict:
+        """A page that may still be changed from her side, because its book isn't finished."""
+        row = self.page(page)
+        if self.book(row["book"])["ready"]:
+            raise NotAllowed("That book is finished. A grown-up can change it on the grown-ups page.")
+        return row
+
+    def retake_page(self, page: str, text: str, picture: bytes, found: dict) -> None:
+        """A new photo in the same place in the book."""
+        with self._change():
+            self.picture(page).write_bytes(picture)
+            self.whole(page).unlink(missing_ok=True)
+            self._run("UPDATE pages SET text = ?, found = ? WHERE id = ?", text, json.dumps(found), page)
+
+    def picture(self, page: str) -> Path:
+        return self.file("pictures", page)
+
+    def whole(self, page: str) -> Path:
+        """The photo as it was taken, kept when the page was cut out of it."""
+        return self.file("pictures", f"{page}.whole")
+
+    def change_picture(self, page: str, picture: bytes, found: dict, whole: bytes | None = None) -> None:
+        """Cut the photo down to the page, or (without `whole`) go back to the one that was taken."""
+        with self._change():
+            if whole is not None:
+                self.whole(page).write_bytes(whole)
+            self.picture(page).write_bytes(picture)
+            if whole is None:
+                self.whole(page).unlink(missing_ok=True)
+            self.save_found(page, found)
+
+    def picture_version(self, page: dict) -> int:
+        """0 without a picture. Changes when the picture does, so a browser doesn't show the old one."""
+        return self.picture(page["picture"]).stat().st_mtime_ns // 1_000_000 if page["picture"] else 0
 
     def add_page(self, book: str, text: str, picture: bytes | None = None, drawing: dict | None = None,
                  voice: str | None = None, to_fix: bool = False, found: dict | None = None,
@@ -293,7 +338,8 @@ class Store:
     def _forget_files(self, pages: list[dict]) -> None:
         for p in pages:
             if p["picture"]:
-                self.file("pictures", p["picture"]).unlink(missing_ok=True)
+                self.picture(p["picture"]).unlink(missing_ok=True)
+                self.whole(p["picture"]).unlink(missing_ok=True)
             if p["voice"]:
                 self.file("voices", p["voice"]).unlink(missing_ok=True)
 
@@ -324,8 +370,8 @@ class Store:
     def her_words(self) -> dict[str, dict]:
         return {r["word"]: r for r in self._all("SELECT * FROM words ORDER BY word")}
 
-    def open_book(self, book: str, rng=random) -> dict:
-        """Start reading, or carry on where she stopped. Chooses the words she'll be asked for."""
+    def open_book(self, book: str, rng=random, at: str | None = None) -> dict:
+        """Start reading: at the page `at`, or where she stopped. Chooses the words she'll be asked for."""
         with self._change():
             self.book(book)
             pages = [p for p in self.pages(book) if p["text"].strip() or p["voice"]]
@@ -339,7 +385,7 @@ class Store:
                 self._run("INSERT INTO reads (id, book, started) VALUES (?, ?, ?)", read, book, time.time())
             tokens = [p["text"].split() for p in pages]
             ask = schedule.choose_words(tokens, self.her_words(), self.known_sounds(), self.settings()["per_page"], self.today(), rng)
-        start = next((i for i, p in enumerate(pages) if p["id"] == at_page), 0)
+        start = next((i for i, p in enumerate(pages) if p["id"] == (at or at_page)), 0)
         return {"read": read, "start": start, "pages": [{**p, "words": t, "ask": a} for p, t, a in zip(pages, tokens, ask)]}
 
     def reading(self, read: str) -> dict:

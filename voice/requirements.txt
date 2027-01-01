@@ -1,0 +1,6 @@
+fastapi==0.170.9
+uvicorn==0.58.0
+num2words==0.5.14
+pocket-tts==4.0.1
+# 1.0.1 dropped a call that pocket-tts 4.0.1 makes.
+tokenizers==0.22.2

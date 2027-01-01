@@ -1,0 +1,7 @@
+-r requirements.txt
+httpx==0.29.0
+pytest==9.2.0
+# For the voice container's tests (voice/)
+num2words==0.5.14
+# To turn the page's font into one Pillow can draw with, for the text recognition test
+fonttools[woff]==4.69.1

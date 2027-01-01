@@ -1,0 +1,422 @@
+# Words that sound the way they are spelled, and their sounds in listening/words.py's names.
+# Made by tools/make_words.py, checked against the CMU Pronouncing Dictionary.
+cat	K A T
+dog	D O G
+mom	M O M
+dad	D A D
+sun	S U N
+red	R E D
+bed	B E D
+pig	P I G
+hat	H A T
+cup	K U P
+hop	H O P
+map	M A P
+bug	B U G
+ten	T E N
+sit	S I T
+log	L O G
+fox	F O K S
+hen	H E N
+mud	M U D
+lip	L I P
+bat	B A T
+net	N E T
+pin	P I N
+top	T O P
+rug	R U G
+jam	J A M
+wet	W E T
+zip	Z I P
+pot	P O T
+bag	B A G
+leg	L E G
+win	W I N
+box	B O K S
+nut	N U T
+pet	P E T
+dig	D I G
+bus	B U S
+van	V A N
+run	R U N
+jet	J E T
+kid	K I D
+mop	M O P
+hug	H U G
+cap	K A P
+web	W E B
+six	S I K S
+mad	M A D
+sad	S A D
+big	B I G
+hot	H O T
+not	N O T
+yes	Y E S
+in	I N
+on	O N
+up	U P
+at	A T
+it	I T
+and	A N D
+if	I F
+am	A M
+can	K A N
+get	G E T
+got	G O T
+had	H A D
+him	H I M
+let	L E T
+man	M A N
+men	M E N
+pen	P E N
+pan	P A N
+nap	N A P
+tap	T A P
+tag	T A G
+wag	W A G
+dot	D O T
+fog	F O G
+frog	F R O G
+hog	H O G
+jog	J O G
+fun	F U N
+bun	B U N
+cut	K U T
+hut	H U T
+fit	F I T
+hit	H I T
+bit	B I T
+pit	P I T
+lid	L I D
+did	D I D
+hid	H I D
+rib	R I B
+bib	B I B
+tub	T U B
+rub	R U B
+cub	K U B
+job	J O B
+rob	R O B
+sob	S O B
+cob	K O B
+gum	G U M
+hum	H U M
+yum	Y U M
+ham	H A M
+yam	Y A M
+dam	D A M
+ram	R A M
+bad	B A D
+lad	L A D
+pad	P A D
+fan	F A N
+ran	R A N
+tan	T A N
+den	D E N
+fed	F E D
+led	L E D
+yell	Y E L
+set	S E T
+met	M E T
+vet	V E T
+yet	Y E T
+beg	B E G
+peg	P E G
+wig	W I G
+dip	D I P
+hip	H I P
+rip	R I P
+sip	S I P
+tip	T I P
+tin	T I N
+fin	F I N
+fix	F I K S
+mix	M I K S
+wax	W A K S
+tax	T A K S
+ox	O K S
+ax	A K S
+us	U S
+but	B U T
+nod	N O D
+rod	R O D
+rot	R O T
+lot	L O T
+cot	K O T
+jug	J U G
+mug	M U G
+tug	T U G
+bud	B U D
+cab	K A B
+lab	L A B
+lap	L A P
+gap	G A P
+rag	R A G
+sat	S A T
+rat	R A T
+mat	M A T
+pat	P A T
+fat	F A T
+pup	P U P
+sub	S U B
+bell	B E L
+tell	T E L
+sell	S E L
+well	W E L
+fell	F E L
+hill	H I L
+fill	F I L
+will	W I L
+pill	P I L
+spill	S P I L
+doll	D O L
+miss	M I S
+kiss	K I S
+hiss	H I S
+mess	M E S
+less	L E S
+dress	D R E S
+grass	G R A S
+off	O F
+puff	P U F
+fuzz	F U Z
+buzz	B U Z
+an	A N
+gas	G A S
+zap	Z A P
+gab	G A B
+hem	H E M
+pop	P O P
+cop	K O P
+sum	S U M
+ship	SH I P
+shop	SH O P
+fish	F I SH
+dish	D I SH
+wish	W I SH
+shut	SH U T
+shed	SH E D
+shell	SH E L
+chin	CH I N
+chip	CH I P
+chop	CH O P
+chat	CH A T
+check	CH E K
+chick	CH I K
+chess	CH E S
+much	M U CH
+such	S U CH
+rich	R I CH
+lunch	L U N CH
+bunch	B U N CH
+bench	B E N CH
+duck	D U K
+sock	S O K
+rock	R O K
+lock	L O K
+back	B A K
+pack	P A K
+sack	S A K
+black	B L A K
+kick	K I K
+pick	P I K
+sick	S I K
+lick	L I K
+stick	S T I K
+truck	T R U K
+stuck	S T U K
+luck	L U K
+neck	N E K
+peck	P E K
+deck	D E K
+snack	S N A K
+crack	K R A K
+clock	K L O K
+block	B L O K
+quack	K W A K
+quick	K W I K
+quit	K W I T
+this	DH I S
+that	DH A T
+then	DH E N
+them	DH E M
+than	DH A N
+with	W I DH
+thin	TH I N
+thick	TH I K
+bath	B A TH
+path	P A TH
+math	M A TH
+moth	M O TH
+cloth	K L O TH
+rash	R A SH
+rush	R U SH
+brush	B R U SH
+crash	K R A SH
+splash	S P L A SH
+mash	M A SH
+hush	H U SH
+fresh	F R E SH
+he	H EE
+she	SH EE
+we	W EE
+me	M EE
+be	B EE
+go	G OH
+no	N OH
+so	S OH
+hi	H IE
+bake	B AY K
+cake	K AY K
+lake	L AY K
+make	M AY K
+take	T AY K
+snake	S N AY K
+wake	W AY K
+name	N AY M
+game	G AY M
+same	S AY M
+came	K AY M
+gave	G AY V
+wave	W AY V
+cave	K AY V
+safe	S AY F
+tape	T AY P
+grape	G R AY P
+plate	P L AY T
+skate	S K AY T
+gate	G AY T
+late	L AY T
+hate	H AY T
+plane	P L AY N
+bike	B IE K
+like	L IE K
+hike	H IE K
+ride	R IE D
+hide	H IE D
+slide	S L IE D
+side	S IE D
+time	T IE M
+dime	D IE M
+line	L IE N
+nine	N IE N
+pine	P IE N
+vine	V IE N
+five	F IE V
+dive	D IE V
+drive	D R IE V
+bite	B IE T
+kite	K IE T
+smile	S M IE L
+mile	M IE L
+pile	P IE L
+wipe	W IE P
+bone	B OH N
+home	H OH M
+rope	R OH P
+hope	H OH P
+hole	H OH L
+mole	M OH L
+note	N OH T
+joke	J OH K
+poke	P OH K
+woke	W OH K
+broke	B R OH K
+stone	S T OH N
+cone	K OH N
+throne	TH R OH N
+tube	T OO B
+rule	R OO L
+jump	J U M P
+lamp	L A M P
+stamp	S T A M P
+camp	K A M P
+help	H E L P
+milk	M I L K
+hand	H A N D
+sand	S A N D
+land	L A N D
+band	B A N D
+stand	S T A N D
+end	E N D
+bend	B E N D
+send	S E N D
+lend	L E N D
+tent	T E N T
+went	W E N T
+sent	S E N T
+bent	B E N T
+dent	D E N T
+nest	N E S T
+best	B E S T
+rest	R E S T
+test	T E S T
+vest	V E S T
+fast	F A S T
+last	L A S T
+past	P A S T
+mask	M A S K
+desk	D E S K
+list	L I S T
+lift	L I F T
+gift	G I F T
+left	L E F T
+soft	S O F T
+melt	M E L T
+belt	B E L T
+felt	F E L T
+must	M U S T
+just	J U S T
+dust	D U S T
+lost	L O S T
+cost	K O S T
+wind	W I N D
+plant	P L A N T
+pond	P O N D
+hunt	H U N T
+flag	F L A G
+flat	F L A T
+flip	F L I P
+flop	F L O P
+slip	S L I P
+slam	S L A M
+sled	S L E D
+clap	K L A P
+clip	K L I P
+club	K L U B
+plum	P L U M
+plug	P L U G
+plus	P L U S
+glad	G L A D
+grab	G R A B
+grin	G R I N
+grill	G R I L
+trip	T R I P
+trap	T R A P
+trot	T R O T
+track	T R A K
+trick	T R I K
+drum	D R U M
+drip	D R I P
+drop	D R O P
+crab	K R A B
+crib	K R I B
+spin	S P I N
+spot	S P O T
+stop	S T O P
+step	S T E P
+stem	S T E M
+swim	S W I M
+snap	S N A P
+snip	S N I P
+sniff	S N I F
+smell	S M E L
+smash	S M A SH
+skip	S K I P
+skin	S K I N
+twin	T W I N
+twig	T W I G
+scrub	S K R U B
+strap	S T R A P
+nuts	N U T S
+cats	K A T S

@@ -1,0 +1,5 @@
+{
+  "name": "Reading with Fox", "short_name": "Fox", "start_url": ".", "display": "fullscreen",
+  "background_color": "#DDEDE6", "theme_color": "#DDEDE6",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

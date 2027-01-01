@@ -1,0 +1,12 @@
+fastapi==0.170.9
+uvicorn==0.58.0
+numpy==2.6.0
+faster-whisper==1.2.1
+# faster-whisper 1.2.1 passes av an option that av 18 or 19 dropped.
+av==17.1.0
+transformers==5.27.1
+torch==2.16.0
+# RapidOCR 3.10.1 carries its PP-OCRv6 models in the package.
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pillow==13.0.0

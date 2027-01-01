@@ -1,0 +1,21 @@
+# To try it on this computer: `docker compose up -d`, then open http://localhost:8000.
+# For real use, put it behind a reverse proxy with HTTPS and a sign-in, as README.md describes.
+services:
+  app:
+    image: ghcr.io/travisboettcher/reading-with-fox:latest
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["data:/data", "models:/models"]
+    environment:
+      TZ: America/Chicago  # letters and words come back by the day, so set your own time zone
+      VOICE_URL: http://voice:8880
+      STORY_LISTENER: whisper-small.en
+      GROWNUPS_LOGIN: "off"  # remove this once a reverse proxy asks for the sign-in
+    depends_on: [voice]
+    restart: unless-stopped
+  voice:
+    image: ghcr.io/travisboettcher/reading-with-fox-voice:latest
+    volumes: ["models:/models"]
+    restart: unless-stopped
+volumes:
+  data:
+  models:

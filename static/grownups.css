@@ -1,0 +1,45 @@
+@font-face { font-family: Andika; font-weight: 400; src: url(fonts/andika-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Andika; font-weight: 700; src: url(fonts/andika-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: Fredoka; font-weight: 600; src: url(fonts/fredoka-latin-600-normal.woff2) format("woff2"); }
+:root { --ink: #1f2a44; --soft: #56607a; --line: #d9dfe6; --blue: #2b59c3; --gold: #f5b82e; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 900px; padding: 24px 16px 64px; background: #f3f6f4; color: var(--ink); font: 17px/1.5 Andika, Verdana, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: baseline; }
+h1, h2 { font-family: Fredoka, sans-serif; font-weight: 600; line-height: 1.2; margin: 0; } h1 { font-size: 32px; } h2 { font-size: 23px; }
+a { color: var(--blue); }
+.lead { font-size: 18px; } .note { color: var(--soft); margin: 4px 0 12px; }
+main { display: grid; gap: 20px; }
+section { background: #fff; border-radius: 16px; padding: 20px; min-width: 0; }
+button, .button, input, textarea { font: inherit; color: inherit; }
+button, .button { min-height: 46px; padding: 6px 16px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+button:disabled { opacity: .5; cursor: default; }
+.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.danger { border-color: #b3382c; color: #b3382c; } .quiet { border-color: var(--line); }
+.on { background: var(--gold); }
+:focus-visible, .button:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+input:not([type]), textarea { border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; width: 100%; background: #fff; }
+#title { flex: 1 1 220px; width: auto; }
+input[type=checkbox] { width: 24px; height: 24px; }
+.line { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.item { border-top: 1px solid var(--line); padding: 12px 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.item .grow { flex: 1 1 160px; min-width: 0; } .item small { color: var(--soft); display: block; }
+details { border-top: 1px solid var(--line); } summary { cursor: pointer; min-height: 48px; padding: 10px 0; font-weight: 700; }
+.warn { color: #8a4b00; font-weight: 700; }
+.page { display: flex; gap: 14px; padding: 10px 0; flex-wrap: wrap; }
+.page .thumb { flex: 0 0 180px; } .page .thumb img { width: 100%; border-radius: 8px; display: block; }
+.page .edit { flex: 1 1 260px; display: grid; gap: 8px; align-content: start; }
+.scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+tbody th { font-size: 20px; }
+.letters { display: flex; flex-wrap: wrap; gap: 8px; } .letters button { min-width: 52px; font-size: 22px; font-weight: 700; padding: 0 10px 2px; }
+#recordings { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 24px; }
+#recordings .grow { flex-basis: 80px; }
+#recordings b { font-size: 24px; min-width: 34px; }
+.recording { background: #b3382c; border-color: #b3382c; color: #fff; }
+#problem { background: #fbe6e2; color: #7a2018; padding: 12px 16px; border-radius: 12px; }
+[hidden] { display: none !important; }
+.scene { position: relative; aspect-ratio: 780 / 500; background: #fffefa; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); container-type: inline-size; }
+.scene svg { display: block; width: 100%; height: 100%; }
+.scene .ink { position: absolute; inset: 0; fill: none; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.scene .friend { position: absolute; width: 21.8%; aspect-ratio: 1; }
+.scene .label { position: absolute; left: 50%; bottom: -14%; transform: translateX(-50%); background: #fffdf6; padding: 0 1.6cqw; font: 700 5cqw/1.25 Andika, sans-serif; border: 1px solid; border-radius: 4px; }
+.scene .label.loose { bottom: 3%; }

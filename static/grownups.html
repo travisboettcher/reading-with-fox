@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading: grown-ups</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="grownups.css">
+  <script src="grownups.js" type="module"></script>
+</head>
+<body>
+  <header><h1>How reading is going</h1><a href="./">Back to her side</a></header>
+  <p id="problem" role="alert" hidden></p>
+  <p id="summary" class="lead"></p>
+  <main>
+    <section id="books">
+      <h2>Add a book</h2>
+      <p class="note">Take a photo of each page, in order. The words appear below, so you can fix any that were misread.</p>
+      <div class="line">
+        <input id="title" placeholder="The book’s name" aria-label="The book’s name" maxlength="80">
+        <label class="button primary">Photos of its pages<input id="photos" type="file" accept="image/*" multiple hidden></label>
+      </div>
+      <p id="scanning" role="status"></p>
+    </section>
+    <section id="clips-section"><h2>Check my listening</h2><p class="note" id="clips-note"></p><div id="clips"></div></section>
+    <section><h2>Her books</h2><div id="shelf"></div></section>
+    <section><h2>Her stories</h2><p class="note">These are her exact words. Change one only if it was heard wrong.</p><div id="stories"></div></section>
+    <section><h2>Her words</h2><div class="scroll" id="words"></div></section>
+    <section>
+      <h2>Sounds she knows</h2>
+      <p class="note">Her letter garden finds these out, and they decide which words she’s asked to read. Tap one to correct it.</p>
+      <div class="letters" id="sounds"></div>
+    </section>
+    <section>
+      <h2>Record the letter sounds</h2>
+      <p class="note">Say just the sound, short and clean: “mmm”, not “em”, and “d”, not “duh”. Until a sound is recorded, the app uses its word instead (“What letter is at the start of moon?”).</p>
+      <div id="recordings"></div>
+    </section>
+    <section>
+      <h2>Words the voice says wrong</h2>
+      <p class="note">Type the word, then a spelling that sounds right, such as “Shivawn” for “Siobhan”. Press Hear it to check. The book still shows the real word.</p>
+      <form class="line" id="say-like">
+        <input id="said-word" placeholder="The word" aria-label="The word" maxlength="30" required>
+        <input id="said-as" placeholder="Say it like" aria-label="Say it like" maxlength="30" pattern="[A-Za-z][A-Za-z'’\-]*" title="One word, letters only" required>
+        <button type="button" id="hear-said">Hear it</button>
+        <button class="primary">Save</button>
+      </form>
+      <div id="said"></div>
+    </section>
+    <section>
+      <h2>Settings</h2>
+      <div class="line" id="per-page" role="group" aria-label="Words she reads on each page"><b>Words she reads on each page</b></div>
+      <label class="line"><input type="checkbox" id="her-voice"> Her own recording reads her stories (otherwise the app’s voice does)</label>
+      <p class="note" id="listening"></p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+.venv/
+# The app's library: never commit a child's recordings or photos of books.
+/data/
+/models/
+.env

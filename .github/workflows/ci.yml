@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-dev.txt
+      - run: pytest -q
+
+  images:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          label="org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+          docker build --label "$label" -t "$image:ci" .
+          docker build --label "$label" -t "$image-voice:ci" voice
+      # The voice downloads its models when it starts, so here it only has to import.
+      - name: Start them once
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker run -d --name app -p 8000:8000 "$image:ci"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/healthz || { docker logs app; exit 1; }
+          curl -fsS -o /dev/null http://localhost:8000/
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/grownups)" = 403
+          docker run --rm "$image-voice:ci" python -c "import server"
+      # Changing VERSION on main publishes both images as that version. A version that is already out is never replaced.
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must look like 1.2.0"; exit 1; }
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in "ghcr.io/${GITHUB_REPOSITORY,,}" "ghcr.io/${GITHUB_REPOSITORY,,}-voice"; do
+            if found="$(docker manifest inspect "$image:$version" 2>&1)"; then
+              echo "$image:$version is already published"
+              continue
+            elif ! grep -qiE "manifest unknown|not found|name unknown|denied" <<<"$found"; then
+              echo "Couldn't tell whether $image:$version is published: $found"
+              exit 1
+            fi
+            for tag in "$version" latest; do
+              docker tag "$image:ci" "$image:$tag"
+              docker push "$image:$tag"
+            done
+          done
